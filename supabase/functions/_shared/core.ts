@@ -24,7 +24,8 @@ export function reply(body: unknown, status = 200, req?: Request): Response {
 
 export function options(req: Request): Response | null {
   if (req.method !== "OPTIONS") return null;
-  return reply({}, 204, req);
+  const response = reply({}, 200, req);
+  return new Response(null, { status: 204, headers: response.headers });
 }
 
 export function requireOrigin(req: Request): void {
