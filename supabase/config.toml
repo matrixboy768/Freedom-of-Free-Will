@@ -1,0 +1,16 @@
+project_id = "true-free-will-society"
+
+[functions.stripe-checkout]
+verify_jwt = false
+
+[functions.stripe-webhook]
+verify_jwt = false
+
+[functions.btcpay-invoice]
+verify_jwt = false
+
+[functions.btcpay-webhook]
+verify_jwt = false
+
+[functions.fundraising-summary]
+verify_jwt = false
