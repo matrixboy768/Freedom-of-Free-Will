@@ -50,6 +50,7 @@ footer a{color:#e5eadd}
     <h1>What the community has done so far.</h1>
     <p>Every figure on this page is read live from the Society’s records: settled contributions only, and accepted votes only. Nothing here is estimated.</p>
     <div class="status"><span class="pill"><span class="dot"></span>Live figures</span><span id="updated">Loading…</span></div>
+    <p id="payment-return" role="status" aria-live="polite" hidden style="margin-top:14px;padding:12px 16px;background:#f2f5e9;border-left:3px solid var(--lime);font-size:13px"></p>
   </section>
 
   <section class="block">
@@ -87,7 +88,7 @@ footer a{color:#e5eadd}
       </div>
       <p id="donation-message" role="status" aria-live="polite" style="font-size:13px;color:var(--muted);margin:14px 0 0">Secure checkout will open in a new step.</p>
     </div>
-    <div class="note"><strong>Payment availability:</strong> checkout buttons will work once Stripe and BTCPay credentials, webhooks, and Supabase Edge Functions are configured and deployed. Never put payment-provider secret keys in this website's files.</div>
+    <div class="note"><strong>Secure payments:</strong> card and Bitcoin checkout are handled by Stripe and BTCPay. Only completed, verified payments appear in the totals. Never put payment-provider secret keys in this website's files.</div>
   </section>
 
   <section class="block">
@@ -102,7 +103,7 @@ footer a{color:#e5eadd}
         <div class="mini"><strong id="vote-total">—</strong><span id="vote-total-label">Accepted votes</span></div>
         <div class="mini"><strong id="vote-status">—</strong><span>Publishing</span></div>
       </div>
-      <div class="note" id="results-note"><strong>Results not published yet.</strong> The aggregate totals appear here after the poll closes, or when the Society publishes them early.</div>
+      <div class="note" id="results-note"><strong>Poll totals are not connected to this page yet.</strong> Visit the opinion poll for participation information.</div>
     </div>
     <div class="cta"><a class="btn btn-secondary" href="poll.html">Open the opinion poll ↗</a><a class="btn btn-secondary" href="voter-dashboard.html">Voter overview</a></div>
   </section>
@@ -114,13 +115,28 @@ const money = (cents) => '$' + (cents / 100).toLocaleString('en-US', { minimumFr
 const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
 const ready = Boolean(window.SOCIETY_CONFIG?.supabaseUrl && window.SOCIETY_CONFIG?.publishableKey && typeof window.societyFunction === 'function');
 
+const paymentReturn = new URLSearchParams(window.location.search).get("payment");
+if (paymentReturn === "success" || paymentReturn === "cancelled") {
+  const banner = document.getElementById("payment-return");
+  banner.hidden = false;
+  banner.textContent = paymentReturn === "success"
+    ? "Thank you. Stripe has returned you from checkout; your donation total will update after the payment confirmation webhook is processed."
+    : "Checkout was cancelled. No donation was recorded; you can choose an amount and try again whenever you are ready.";
+}
+
 async function loadFundraising() {
   if (!ready) { set('updated', 'Backend not connected — live figures unavailable.'); set('card-status', 'Unavailable'); set('crypto-status', 'Unavailable'); return; }
   try {
     const data = await societyFunction('fundraising-summary', { method: 'GET' });
-    set('total', money(data.settledTotalCents));
-    set('card', money(data.settledCardCents));
-    set('crypto', money(data.settledCryptoCents));
+    const totalCents = Number(data.settledTotalCents);
+    const cardCents = Number(data.settledCardCents);
+    const cryptoCents = Number(data.settledCryptoCents);
+    if (![totalCents, cardCents, cryptoCents].every(value => Number.isFinite(value) && value >= 0)) {
+      throw new Error("The fundraising summary returned invalid totals.");
+    }
+    set('total', money(totalCents));
+    set('card', money(cardCents));
+    set('crypto', money(cryptoCents));
     set('card-status', data.cardConfigured ? 'Open' : 'Not set up');
     set('crypto-status', data.cryptoConfigured ? 'Open' : 'Not set up');
     set('updated', 'Figures refreshed ' + new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }));
@@ -128,36 +144,6 @@ async function loadFundraising() {
     set('updated', 'Fundraising figures could not be loaded right now.');
     set('card-status', 'Unavailable');
     set('crypto-status', 'Unavailable');
-  }
-}
-
-async function loadResults() {
-  if (!ready) { set('vote-status', 'Backend not connected'); return; }
-  try {
-    const data = await societyFunction('public-results', { method: 'GET' });
-    if (!data.available) {
-      set('vote-status', 'Closed');
-      set('vote-total', '—');
-      return;
-    }
-    set('question', data.question);
-    for (const choice of Object.keys(data.counts)) {
-      const count = data.counts[choice];
-      const bar = document.querySelector(`.fill[data-choice="${choice}"]`);
-      const label = document.querySelector(`.count[data-count="${choice}"]`);
-      if (bar) bar.style.width = data.total ? Math.round(count / data.total * 100) + '%' : '0%';
-      if (label) label.textContent = count;
-    }
-    set('vote-total', data.total);
-    set('vote-status', 'Published');
-    if (!data.total) {
-      set('vote-total', '0');
-      document.getElementById('results-note').innerHTML = '<strong>No votes yet.</strong> Voting is open to everyone and takes under a minute; totals update as responses arrive.';
-      return;
-    }
-    document.getElementById('results-note').innerHTML = '<strong>Published aggregate totals.</strong> Individual votes and voter identities are never displayed.';
-  } catch (error) {
-    set('vote-status', 'Unavailable');
   }
 }
 
@@ -184,6 +170,6 @@ document.getElementById('donate-card')?.addEventListener('click', () => startDon
 document.getElementById('donate-bitcoin')?.addEventListener('click', () => startDonation('btcpay'));
 
 loadFundraising();
-loadResults();
+if (paymentReturn === "success") window.setTimeout(loadFundraising, 2500);
 </script>
 </body></html>
