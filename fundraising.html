@@ -73,6 +73,12 @@ footer a{color:#e5eadd}
   </a>
 </div>  </section>
 
+  <section class="block" id="contribution">
+    <h2>Make a contribution</h2>
+    <p class="lead">Online donations are not available yet. The secure payment services and checkout flow must be configured before this site can accept card, Bitcoin, or Lightning contributions. No payment details should be entered on this page.</p>
+    <div class="note"><strong>Donation checkout is not connected.</strong> Once Stripe and BTCPay are configured on the server, this section can link to their hosted checkout pages. The public page must never contain payment-provider secret keys.</div>
+  </section>
+
   <section class="block">
     <h2>Poll participation</h2>
     <p class="lead">Votes are anonymous: the records hold a choice and a time, never a name, email, or invitation. The Society has published the running totals, so they update here as votes come in.</p>
@@ -95,10 +101,10 @@ footer a{color:#e5eadd}
 <script>
 const money = (cents) => '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
-const ready = Boolean(window.SOCIETY_CONFIG?.supabaseUrl && window.SOCIETY_CONFIG?.publishableKey);
+const ready = Boolean(window.SOCIETY_CONFIG?.supabaseUrl && window.SOCIETY_CONFIG?.publishableKey && typeof window.societyFunction === 'function');
 
 async function loadFundraising() {
-  if (!ready) { set('updated', 'Backend not connected — figures unavailable.'); return; }
+  if (!ready) { set('updated', 'Backend not connected — live figures unavailable.'); set('card-status', 'Unavailable'); set('crypto-status', 'Unavailable'); return; }
   try {
     const data = await societyFunction('fundraising-summary', { method: 'GET' });
     set('total', money(data.settledTotalCents));
@@ -106,13 +112,16 @@ async function loadFundraising() {
     set('crypto', money(data.settledCryptoCents));
     set('card-status', data.cardConfigured ? 'Open' : 'Not set up');
     set('crypto-status', data.cryptoConfigured ? 'Open' : 'Not set up');
+    set('updated', 'Figures refreshed ' + new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }));
   } catch (error) {
     set('updated', 'Fundraising figures could not be loaded right now.');
+    set('card-status', 'Unavailable');
+    set('crypto-status', 'Unavailable');
   }
 }
 
 async function loadResults() {
-  if (!ready) return;
+  if (!ready) { set('vote-status', 'Backend not connected'); return; }
   try {
     const data = await societyFunction('public-results', { method: 'GET' });
     if (!data.available) {
@@ -143,6 +152,5 @@ async function loadResults() {
 
 loadFundraising();
 loadResults();
-set('updated', 'Figures refreshed ' + new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }));
 </script>
 </body></html>
