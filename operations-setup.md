@@ -143,3 +143,54 @@ The public results endpoint returns aggregate counts only after the poll is clos
 - Public pages and admin UI are in `outputs/`.
 - Database migration and Edge Functions are in `supabase/`.
 - [site-config.js](site-config.js) contains only public browser configuration placeholders.
+
+
+## 8. Deploy the donation functions
+
+The repository now includes Stripe and BTCPay Edge Functions and a donations-table migration.
+
+1. Apply the migration and deploy the functions:
+
+   ```sh
+   supabase db push
+   supabase functions deploy stripe-checkout
+   supabase functions deploy stripe-webhook
+   supabase functions deploy btcpay-invoice
+   supabase functions deploy btcpay-webhook
+   supabase functions deploy fundraising-summary
+   ```
+
+2. Set server-side secrets. Never add these to GitHub or browser files:
+
+   ```sh
+   supabase secrets set \
+     SITE_ORIGIN=https://YOUR_PUBLIC_SITE \
+     STRIPE_SECRET_KEY=sk_test_... \
+     STRIPE_WEBHOOK_SECRET=whsec_... \
+     BTCPAY_URL=https://YOUR_BTCPAY_SERVER \
+     BTCPAY_STORE_ID=YOUR_STORE_ID \
+     BTCPAY_API_KEY=YOUR_STORE_SCOPED_API_KEY \
+     BTCPAY_WEBHOOK_SECRET=YOUR_BTCPAY_WEBHOOK_SECRET
+   ```
+
+   Supabase provides `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to deployed functions. Confirm these are available in the function runtime. Never expose the service-role key to the browser.
+
+3. Configure Stripe to send `checkout.session.completed` and `checkout.session.async_payment_succeeded` events to:
+
+   `https://YOUR_PROJECT_REF.supabase.co/functions/v1/stripe-webhook`
+
+4. Configure BTCPay to send `InvoiceSettled` events to:
+
+   `https://YOUR_PROJECT_REF.supabase.co/functions/v1/btcpay-webhook`
+
+   Use the exact webhook secret configured in `BTCPAY_WEBHOOK_SECRET`. The function verifies the webhook HMAC and independently fetches the invoice from BTCPay before recording a settled donation.
+
+5. Checkout endpoints:
+
+   - `POST /functions/v1/stripe-checkout` with JSON `{"amountCents":2500}`
+   - `POST /functions/v1/btcpay-invoice` with JSON `{"amountCents":2500}`
+   - `GET /functions/v1/fundraising-summary`
+
+   Both checkout endpoints return a provider-hosted `checkoutUrl`. The browser should redirect to that URL; it must not collect card data or hold provider secrets.
+
+6. Test using Stripe test-mode keys and a BTCPay test store before switching to live payments. A checkout counts only after its webhook is verified and payment is settled.
