@@ -75,8 +75,19 @@ footer a{color:#e5eadd}
 
   <section class="block" id="contribution">
     <h2>Make a contribution</h2>
-    <p class="lead">Online donations are not available yet. The secure payment services and checkout flow must be configured before this site can accept card, Bitcoin, or Lightning contributions. No payment details should be entered on this page.</p>
-    <div class="note"><strong>Donation checkout is not connected.</strong> Once Stripe and BTCPay are configured on the server, this section can link to their hosted checkout pages. The public page must never contain payment-provider secret keys.</div>
+    <p class="lead">Choose an amount and continue to the secure hosted checkout. Your card or Bitcoin payment details are entered with the payment provider, not on this website.</p>
+    <div class="results" style="max-width:620px">
+      <label for="donation-amount" style="display:block;font-weight:600;margin-bottom:8px">Contribution amount (USD)</label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <select id="donation-amount" style="font:inherit;padding:12px;border:1px solid var(--line);background:white;border-radius:3px">
+          <option value="1000">$10</option><option value="2500" selected>$25</option><option value="5000">$50</option><option value="10000">$100</option><option value="25000">$250</option>
+        </select>
+        <button class="btn btn-primary" id="donate-card" type="button" style="border:0;cursor:pointer">Donate by card</button>
+        <button class="btn btn-secondary" id="donate-bitcoin" type="button" style="cursor:pointer">Donate with Bitcoin</button>
+      </div>
+      <p id="donation-message" role="status" aria-live="polite" style="font-size:13px;color:var(--muted);margin:14px 0 0">Secure checkout will open in a new step.</p>
+    </div>
+    <div class="note"><strong>Payment availability:</strong> checkout buttons will work once Stripe and BTCPay credentials, webhooks, and Supabase Edge Functions are configured and deployed. Never put payment-provider secret keys in this website's files.</div>
   </section>
 
   <section class="block">
@@ -149,6 +160,28 @@ async function loadResults() {
     set('vote-status', 'Unavailable');
   }
 }
+
+async function startDonation(provider) {
+  const amountCents = Number(document.getElementById('donation-amount').value);
+  const message = document.getElementById('donation-message');
+  const buttons = [document.getElementById('donate-card'), document.getElementById('donate-bitcoin')];
+  buttons.forEach(button => button.disabled = true);
+  message.textContent = 'Creating secure checkout…';
+  try {
+    if (!ready) throw new Error('The Supabase connection is not configured yet.');
+    const endpoint = provider === 'stripe' ? 'stripe-checkout' : 'btcpay-invoice';
+    const data = await societyFunction(endpoint, { method: 'POST', body: { amountCents } });
+    if (!data.checkoutUrl || !/^https:\/\//i.test(data.checkoutUrl)) {
+      throw new Error('The payment service did not return a valid checkout link.');
+    }
+    window.location.assign(data.checkoutUrl);
+  } catch (error) {
+    message.textContent = error.message || 'Checkout could not be started. Please try again later.';
+    buttons.forEach(button => button.disabled = false);
+  }
+}
+document.getElementById('donate-card')?.addEventListener('click', () => startDonation('stripe'));
+document.getElementById('donate-bitcoin')?.addEventListener('click', () => startDonation('btcpay'));
 
 loadFundraising();
 loadResults();
